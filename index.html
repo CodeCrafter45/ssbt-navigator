@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSBT COET Navigator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script defer src="js/data.js"></script>
+    <script defer src="js/map.js"></script>
+    <script defer src="js/routing.js"></script>
+    <script defer src="js/ui.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-mark"></div>
+                <div class="brand-copy">
+                    <h1>SSBT COET Navigator</h1>
+                    <p>Bambhori, Jalgaon</p>
+                </div>
+            </div>
+            <div class="topbar-actions">
+                <button id="menuButton" class="topbar-btn" type="button">☰ Menu</button>
+                <button id="alertsButton" class="topbar-btn topbar-alert" type="button">
+                    🔔 Alerts
+                    <span class="alert-dot"></span>
+                </button>
+            </div>
+        </header>
+
+        <div class="app-layout">
+            <aside id="sidebar" class="sidebar">
+                <div class="sidebar-tabs">
+                    <button class="sidebar-tab active" type="button" data-panel="places">📍 Places</button>
+                    <button class="sidebar-tab" type="button" data-panel="route">🗺 Route</button>
+                </div>
+
+                <section id="placesPanel" class="sidebar-panel active">
+                    <div class="search-panel">
+                        <div class="search-box">
+                            <span class="search-icon">⌕</span>
+                            <input id="searchInput" type="text" placeholder="Search places, labs, canteen...">
+                            <button id="clearSearchButton" class="icon-clear" type="button" aria-label="Clear search">✕</button>
+                        </div>
+                        <div id="searchResults" class="search-results"></div>
+                    </div>
+
+                    <div id="filterChips" class="filter-chips"></div>
+
+                    <div id="placesList" class="places-list"></div>
+                </section>
+
+                <section id="routePanel" class="sidebar-panel">
+                    <div id="liveNavCard" class="live-nav-card hidden">
+                        <div class="live-nav-eyebrow">SSBT Live Navigation</div>
+                        <strong id="liveNavTitle">Ready to guide you</strong>
+                        <p id="liveNavText">Choose a route to start live campus guidance.</p>
+                    </div>
+
+                    <div class="route-card">
+                        <label class="field-label" for="fromSelect">From</label>
+                        <select id="fromSelect" class="field-input"></select>
+                    </div>
+
+                    <div class="route-card">
+                        <label class="field-label" for="toSelect">To</label>
+                        <select id="toSelect" class="field-input"></select>
+                    </div>
+
+                    <button id="routeButton" class="primary-btn" type="button">▶ Get Directions</button>
+
+                    <div id="routeStats" class="route-stats hidden">
+                        <div class="stat-card">
+                            <span>Distance</span>
+                            <strong id="distanceValue">--</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span>Walk Time</span>
+                            <strong id="timeValue">--</strong>
+                        </div>
+                    </div>
+
+                    <div id="routeNotice" class="route-notice hidden"></div>
+                    <div id="directionsList" class="directions-list"></div>
+
+                    <button id="clearRouteButton" class="ghost-btn hidden" type="button">✕ Clear Route</button>
+                </section>
+            </aside>
+
+            <main class="map-area">
+                <div id="map"></div>
+                <button id="fitCampusButton" class="fab" type="button">Fit Campus</button>
+            </main>
+        </div>
+
+        <nav class="bottom-nav">
+            <button class="bottom-nav-item active" type="button" data-mobile-tab="map">Map</button>
+            <button class="bottom-nav-item" type="button" data-mobile-tab="places">Places</button>
+            <button class="bottom-nav-item" type="button" data-mobile-tab="route">Route</button>
+        </nav>
+
+        <div id="sidebarScrim" class="scrim"></div>
+
+        <section id="placeDrawer" class="bottom-drawer" aria-hidden="true">
+            <div class="drawer-handle"></div>
+            <img id="drawerImage" class="drawer-image" alt="">
+            <div class="drawer-content">
+                <div class="drawer-head">
+                    <div>
+                        <h2 id="drawerTitle"></h2>
+                        <span id="drawerBadge" class="category-pill"></span>
+                    </div>
+                </div>
+                <p id="drawerDescription" class="drawer-description"></p>
+                <div class="drawer-actions">
+                    <button id="navigateHereButton" class="primary-btn" type="button">🧭 Navigate Here</button>
+                    <button id="closeDrawerButton" class="ghost-btn" type="button">✕ Close</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="noticesSheet" class="sheet" aria-hidden="true">
+            <div class="sheet-card">
+                <div class="sheet-header">
+                    <div>
+                        <h3>Campus Notices</h3>
+                        <p>Latest updates for students and visitors</p>
+                    </div>
+                    <button id="closeNoticesButton" class="ghost-btn" type="button">Close</button>
+                </div>
+                <div id="noticesList" class="notices-list"></div>
+            </div>
+        </section>
+    </div>
+</body>
+</html>
