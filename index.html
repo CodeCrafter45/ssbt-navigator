@@ -1,79 +1,109 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SSBT COET Navigator</title>
+    <meta name="theme-color" content="#E91E8C">
+    <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="icon" type="image/jpeg" href="campus-map.jpg">
+    <link rel="apple-touch-icon" href="campus-map.jpg">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="css/styles.css">
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
     <script defer src="js/data.js"></script>
     <script defer src="js/map.js"></script>
     <script defer src="js/routing.js"></script>
     <script defer src="js/ui.js"></script>
 </head>
+
 <body>
     <div class="app-shell">
         <header class="topbar">
             <div class="brand">
-                <div class="brand-mark"></div>
+                <div class="brand-mark" aria-hidden="true"></div>
                 <div class="brand-copy">
                     <h1>SSBT COET Navigator</h1>
                     <p>Bambhori, Jalgaon</p>
                 </div>
             </div>
             <div class="topbar-actions">
-                <button id="menuButton" class="topbar-btn" type="button">☰ Menu</button>
-                <button id="alertsButton" class="topbar-btn topbar-alert" type="button">
-                    🔔 Alerts
-                    <span class="alert-dot"></span>
+                <button id="menuButton" class="topbar-btn" type="button" aria-label="Open menu and places panel">&#9776;
+                    Menu</button>
+                <button id="alertsButton" class="topbar-btn topbar-alert" type="button"
+                    aria-label="Open campus notices">
+                    Alerts
+                    <span class="alert-dot" aria-hidden="true"></span>
                 </button>
             </div>
         </header>
 
+        <div id="offlineBanner" class="offline-banner hidden" role="status" aria-live="polite">
+            You are offline - showing cached map.
+        </div>
+
         <div class="app-layout">
-            <aside id="sidebar" class="sidebar">
-                <div class="sidebar-tabs">
-                    <button class="sidebar-tab active" type="button" data-panel="places">📍 Places</button>
-                    <button class="sidebar-tab" type="button" data-panel="route">🗺 Route</button>
+            <aside id="sidebar" class="sidebar" aria-label="Campus navigation sidebar">
+                <div id="sidebarResizeHandle" class="sidebar-resize-handle" role="separator" aria-orientation="vertical"
+                    aria-label="Resize sidebar" tabindex="0"></div>
+
+                <div class="sidebar-tabs" role="tablist" aria-label="Sidebar panels">
+                    <button class="sidebar-tab active" type="button" data-panel="places" role="tab" aria-selected="true"
+                        aria-controls="placesPanel">Places</button>
+                    <button class="sidebar-tab" type="button" data-panel="route" role="tab" aria-selected="false"
+                        aria-controls="routePanel">Route</button>
                 </div>
 
-                <section id="placesPanel" class="sidebar-panel active">
+                <section id="placesPanel" class="sidebar-panel active" role="tabpanel">
                     <div class="search-panel">
                         <div class="search-box">
-                            <span class="search-icon">⌕</span>
-                            <input id="searchInput" type="text" placeholder="Search places, labs, canteen...">
-                            <button id="clearSearchButton" class="icon-clear" type="button" aria-label="Clear search">✕</button>
+                            <span class="search-icon" aria-hidden="true">&#8981;</span>
+                            <input id="searchInput" type="text" placeholder="Search places, labs, canteen..."
+                                aria-label="Search campus places" autocomplete="off">
+                            <button id="clearSearchButton" class="icon-clear" type="button"
+                                aria-label="Clear search">&#10005;</button>
                         </div>
-                        <div id="searchResults" class="search-results"></div>
+                        <div id="recentSearches" class="recent-searches hidden" aria-label="Recent searches"></div>
+                        <div id="searchSuggestion" class="search-suggestion hidden" aria-live="polite"></div>
+                        <div id="searchResults" class="search-results" role="listbox" aria-label="Search results"></div>
                     </div>
-
-                    <div id="filterChips" class="filter-chips"></div>
-
+                    <div id="filterChips" class="filter-chips" aria-label="Filter places by category"></div>
                     <div id="placesList" class="places-list"></div>
                 </section>
 
-                <section id="routePanel" class="sidebar-panel">
-                    <div id="liveNavCard" class="live-nav-card hidden">
+                <section id="routePanel" class="sidebar-panel" role="tabpanel">
+                    <div id="liveNavCard" class="live-nav-card hidden" aria-live="polite">
                         <div class="live-nav-eyebrow">SSBT Live Navigation</div>
                         <strong id="liveNavTitle">Ready to guide you</strong>
                         <p id="liveNavText">Choose a route to start live campus guidance.</p>
+                        <div class="nav-progress-bar" aria-hidden="true">
+                            <div id="navProgressFill" class="nav-progress-fill"></div>
+                        </div>
                     </div>
 
                     <div class="route-card">
                         <label class="field-label" for="fromSelect">From</label>
-                        <select id="fromSelect" class="field-input"></select>
+                        <select id="fromSelect" class="field-input" aria-label="Choose route starting point"></select>
                     </div>
 
                     <div class="route-card">
                         <label class="field-label" for="toSelect">To</label>
-                        <select id="toSelect" class="field-input"></select>
+                        <select id="toSelect" class="field-input" aria-label="Choose route destination"></select>
                     </div>
 
-                    <button id="routeButton" class="primary-btn" type="button">▶ Get Directions</button>
+                    <button id="routeButton" class="primary-btn" type="button" aria-label="Build route">Get
+                        Directions</button>
+
+                    <details id="blockedPathsPanel" class="blocked-paths">
+                        <summary aria-label="Show blocked path controls">&#9888; Blocked paths</summary>
+                        <div id="blockedPathsList" class="blocked-paths-list"></div>
+                    </details>
 
                     <div id="routeStats" class="route-stats hidden">
                         <div class="stat-card">
@@ -86,29 +116,52 @@
                         </div>
                     </div>
 
-                    <div id="routeNotice" class="route-notice hidden"></div>
-                    <div id="directionsList" class="directions-list"></div>
-
-                    <button id="clearRouteButton" class="ghost-btn hidden" type="button">✕ Clear Route</button>
+                    <div id="routeNotice" class="route-notice hidden" role="status" aria-live="polite"></div>
+                    <ol id="directionsList" class="directions-list" aria-label="Turn by turn directions"></ol>
+                    <button id="clearRouteButton" class="ghost-btn hidden" type="button"
+                        aria-label="Clear active route">Clear Route</button>
                 </section>
             </aside>
 
             <main class="map-area">
-                <div id="map"></div>
-                <button id="fitCampusButton" class="fab" type="button">Fit Campus</button>
+                <div id="mapLoadingSkeleton" class="map-loading-skeleton" aria-hidden="true">
+                    <div class="map-loading-shimmer"></div>
+                </div>
+                <div id="map" role="application" aria-label="SSBT campus map"></div>
+
+                <div id="nextStepBanner" class="next-step-banner hidden" aria-live="polite">
+                    <div id="nextStepIcon" class="next-step-icon" aria-hidden="true"></div>
+                    <div class="next-step-copy">
+                        <strong id="nextStepTitle">Next step</strong>
+                        <p id="nextStepDetail">Directions will appear here.</p>
+                        <span id="nextStepDistance" class="next-step-distance">--</span>
+                    </div>
+                </div>
+
+                <div class="map-actions">
+                    <button id="fitCampusButton" class="fab" type="button" aria-label="Fit campus on map">Fit
+                        Campus</button>
+                    <button id="layerToggleButton" class="fab fab-secondary" type="button"
+                        aria-label="Switch map layer">Satellite</button>
+                    <button id="followModeButton" class="fab fab-secondary" type="button"
+                        aria-label="Toggle follow mode">Follow Off</button>
+                </div>
             </main>
         </div>
 
-        <nav class="bottom-nav">
-            <button class="bottom-nav-item active" type="button" data-mobile-tab="map">Map</button>
-            <button class="bottom-nav-item" type="button" data-mobile-tab="places">Places</button>
-            <button class="bottom-nav-item" type="button" data-mobile-tab="route">Route</button>
+        <nav class="bottom-nav" aria-label="Mobile navigation">
+            <button class="bottom-nav-item active" type="button" data-mobile-tab="map"
+                aria-label="Show map">Map</button>
+            <button class="bottom-nav-item" type="button" data-mobile-tab="places"
+                aria-label="Show places">Places</button>
+            <button class="bottom-nav-item" type="button" data-mobile-tab="route" aria-label="Show route">Route</button>
         </nav>
 
-        <div id="sidebarScrim" class="scrim"></div>
+        <div id="sidebarScrim" class="scrim" aria-hidden="true"></div>
 
-        <section id="placeDrawer" class="bottom-drawer" aria-hidden="true">
-            <div class="drawer-handle"></div>
+        <section id="placeDrawer" class="bottom-drawer" aria-hidden="true" aria-modal="true"
+            aria-labelledby="drawerTitle">
+            <div class="drawer-handle" aria-hidden="true"></div>
             <img id="drawerImage" class="drawer-image" alt="">
             <div class="drawer-content">
                 <div class="drawer-head">
@@ -119,24 +172,38 @@
                 </div>
                 <p id="drawerDescription" class="drawer-description"></p>
                 <div class="drawer-actions">
-                    <button id="navigateHereButton" class="primary-btn" type="button">🧭 Navigate Here</button>
-                    <button id="closeDrawerButton" class="ghost-btn" type="button">✕ Close</button>
+                    <button id="navigateHereButton" class="primary-btn" type="button"
+                        aria-label="Navigate to this place">Navigate Here</button>
+                    <button id="closeDrawerButton" class="ghost-btn" type="button"
+                        aria-label="Close place details">Close</button>
                 </div>
             </div>
         </section>
 
-        <section id="noticesSheet" class="sheet" aria-hidden="true">
+        <section id="noticesSheet" class="sheet" aria-hidden="true" aria-modal="true" aria-labelledby="noticesTitle">
             <div class="sheet-card">
                 <div class="sheet-header">
                     <div>
-                        <h3>Campus Notices</h3>
+                        <h3 id="noticesTitle">Campus Notices</h3>
                         <p>Latest updates for students and visitors</p>
                     </div>
-                    <button id="closeNoticesButton" class="ghost-btn" type="button">Close</button>
+                    <button id="closeNoticesButton" class="ghost-btn" type="button"
+                        aria-label="Close campus notices">Close</button>
                 </div>
                 <div id="noticesList" class="notices-list"></div>
             </div>
         </section>
+
+        <section id="arrivalOverlay" class="arrival-overlay hidden" aria-hidden="true">
+            <div class="arrival-card">
+                <div id="arrivalEmoji" class="arrival-emoji" aria-hidden="true">🎉</div>
+                <strong id="arrivalTitle">Arrived</strong>
+                <p id="arrivalSubtitle">You reached your destination.</p>
+                <span id="arrivalTime" class="arrival-time">Walk completed</span>
+                <div id="arrivalConfetti" class="arrival-confetti" aria-hidden="true"></div>
+            </div>
+        </section>
     </div>
 </body>
+
 </html>

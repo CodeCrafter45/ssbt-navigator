@@ -2,8 +2,23 @@ const ROUTING_CONFIG = window.APP_DATA.APP_CONFIG;
 const ROUTING_LOCATIONS = window.APP_DATA.LOCATIONS;
 const ROUTING_NODES = window.APP_DATA.ROUTE_NODES;
 const ROUTING_EDGES = window.APP_DATA.ROUTE_EDGES;
+const BLOCKED_EDGE_STORAGE_KEY = "ssbt-blocked-edges";
 
 let cachedUserLocation = null;
+let blockedEdgeIds = new Set(loadBlockedEdgeIds());
+
+function loadBlockedEdgeIds() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BLOCKED_EDGE_STORAGE_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistBlockedEdgeIds() {
+  localStorage.setItem(BLOCKED_EDGE_STORAGE_KEY, JSON.stringify(Array.from(blockedEdgeIds)));
+}
 
 function setCachedUserLocation(latlng) {
   cachedUserLocation = {
@@ -14,6 +29,10 @@ function setCachedUserLocation(latlng) {
 
 function toRadians(value) {
   return (value * Math.PI) / 180;
+}
+
+function toDegrees(value) {
+  return (value * 180) / Math.PI;
 }
 
 function measureMeters(pointA, pointB) {
@@ -28,8 +47,43 @@ function measureMeters(pointA, pointB) {
   return 2 * earthRadius * Math.asin(Math.sqrt(a));
 }
 
+function getBearing(pointA, pointB) {
+  const lat1 = toRadians(pointA.lat);
+  const lat2 = toRadians(pointB.lat);
+  const lngDelta = toRadians(pointB.lng - pointA.lng);
+  const y = Math.sin(lngDelta) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(lngDelta);
+  return (toDegrees(Math.atan2(y, x)) + 360) % 360;
+}
+
+function normalizeBearingDifference(next, previous) {
+  let diff = next - previous;
+  while (diff > 180) diff -= 360;
+  while (diff < -180) diff += 360;
+  return diff;
+}
+
 function getPlaceById(placeId) {
   return ROUTING_LOCATIONS.find((place) => place.id === Number(placeId));
+}
+
+function getEdgeLabel(edge) {
+  return `${ROUTING_NODES[edge.from]?.name || edge.from} → ${ROUTING_NODES[edge.to]?.name || edge.to}`;
+}
+
+function getEdgeMetadataList() {
+  return ROUTING_EDGES.map((edge) => ({
+    ...edge,
+    label: getEdgeLabel(edge),
+    blocked: blockedEdgeIds.has(edge.id),
+  }));
+}
+
+function setEdgeBlocked(edgeId, blocked) {
+  if (blocked) blockedEdgeIds.add(edgeId);
+  else blockedEdgeIds.delete(edgeId);
+  persistBlockedEdgeIds();
 }
 
 function buildGraph() {
@@ -43,15 +97,20 @@ function buildGraph() {
     const fromNode = ROUTING_NODES[edge.from];
     const toNode = ROUTING_NODES[edge.to];
     const distance = measureMeters(fromNode, toNode);
+    const effectiveDistance = distance * (edge.weight || 1);
+    const edgeData = {
+      ...edge,
+      distance,
+      effectiveDistance,
+      blocked: blockedEdgeIds.has(edge.id),
+    };
 
-    graph[edge.from].push({ ...edge, distance, from: edge.from, to: edge.to });
-    graph[edge.to].push({ ...edge, distance, from: edge.to, to: edge.from });
+    graph[edge.from].push({ ...edgeData, from: edge.from, to: edge.to });
+    graph[edge.to].push({ ...edgeData, from: edge.to, to: edge.from });
   });
 
   return graph;
 }
-
-const ROUTE_GRAPH = buildGraph();
 
 function findNearestNode(latlng) {
   let nearest = null;
@@ -67,16 +126,20 @@ function findNearestNode(latlng) {
 }
 
 function runDijkstra(startNodeId, endNodeId) {
+  const routeGraph = buildGraph();
   const distances = {};
+  const weightedDistances = {};
   const previous = {};
   const visited = new Set();
   const queue = [{ nodeId: startNodeId, distance: 0 }];
 
   Object.keys(ROUTING_NODES).forEach((nodeId) => {
     distances[nodeId] = Number.POSITIVE_INFINITY;
+    weightedDistances[nodeId] = Number.POSITIVE_INFINITY;
   });
 
   distances[startNodeId] = 0;
+  weightedDistances[startNodeId] = 0;
 
   while (queue.length) {
     queue.sort((a, b) => a.distance - b.distance);
@@ -92,14 +155,15 @@ function runDijkstra(startNodeId, endNodeId) {
       break;
     }
 
-    for (const edge of ROUTE_GRAPH[current.nodeId]) {
+    for (const edge of routeGraph[current.nodeId]) {
       if (edge.blocked) {
         continue;
       }
 
-      const candidateDistance = distances[current.nodeId] + edge.distance;
+      const candidateDistance = distances[current.nodeId] + edge.effectiveDistance;
       if (candidateDistance < distances[edge.to]) {
         distances[edge.to] = candidateDistance;
+        weightedDistances[edge.to] = weightedDistances[current.nodeId] + edge.distance;
         previous[edge.to] = { nodeId: current.nodeId, edge };
         queue.push({ nodeId: edge.to, distance: candidateDistance });
       }
@@ -127,7 +191,7 @@ function runDijkstra(startNodeId, endNodeId) {
   return {
     nodePath,
     edgePath,
-    distance: distances[endNodeId],
+    distance: weightedDistances[endNodeId],
   };
 }
 
@@ -192,6 +256,99 @@ async function resolveOrigin(fromValue) {
   };
 }
 
+function getTurnDescriptor(previousNodeId, fromNodeId, toNodeId) {
+  if (!previousNodeId) {
+    return { icon: "start", title: "Start", banner: "Head out", turnNumber: null };
+  }
+
+  const previousNode = ROUTING_NODES[previousNodeId];
+  const currentNode = ROUTING_NODES[fromNodeId];
+  const nextNode = ROUTING_NODES[toNodeId];
+  const incoming = getBearing(previousNode, currentNode);
+  const outgoing = getBearing(currentNode, nextNode);
+  const turn = normalizeBearingDifference(outgoing, incoming);
+
+  if (turn > 135 || turn < -135) {
+    return { icon: "uturn", title: "Make a U-turn", banner: "Make a U-turn", turnNumber: null };
+  }
+  if (turn > 40) {
+    return { icon: "right", title: "Turn right", banner: "Turn right", turnNumber: null };
+  }
+  if (turn < -40) {
+    return { icon: "left", title: "Turn left", banner: "Turn left", turnNumber: null };
+  }
+  if (turn > 15) {
+    return { icon: "slight-right", title: "Bear right", banner: "Bear right", turnNumber: null };
+  }
+  if (turn < -15) {
+    return { icon: "slight-left", title: "Bear left", banner: "Bear left", turnNumber: null };
+  }
+
+  return { icon: "straight", title: "Continue straight", banner: "Continue straight", turnNumber: null };
+}
+
+function buildRouteSteps(origin, route, destination) {
+  const steps = [];
+  let cumulativeDistance = origin.leadDistance;
+  let previousNodeId = null;
+  let turnNumber = 1;
+
+  if (origin.live) {
+    steps.push({
+      id: "live-start",
+      title: "Join the campus path",
+      bannerTitle: "Join path",
+      detail: `Walk to ${ROUTING_NODES[route.nodePath[0]].name} to join the main campus path.`,
+      icon: "start",
+      surface: "paved",
+      segmentDistance: origin.leadDistance,
+      distanceText: formatDistance(origin.leadDistance),
+      cumulativeEndDistance: cumulativeDistance,
+      turnNodeId: route.nodePath[0],
+    });
+  }
+
+  route.edgePath.forEach((edge) => {
+    cumulativeDistance += edge.distance;
+    const turnInfo = getTurnDescriptor(previousNodeId, edge.from, edge.to);
+    const isTurnNode = ROUTING_NODES[edge.to]?.kind === "path";
+
+    steps.push({
+      id: edge.id,
+      title: turnInfo.title,
+      bannerTitle: turnInfo.banner,
+      detail: edge.instruction,
+      icon: turnInfo.icon,
+      surface: edge.surface,
+      segmentDistance: edge.distance,
+      distanceText: formatDistance(edge.distance),
+      cumulativeEndDistance: cumulativeDistance,
+      fromNodeId: edge.from,
+      toNodeId: edge.to,
+      edgeDistance: edge.distance,
+      turnNodeId: edge.to,
+      turnNumber: isTurnNode ? turnNumber++ : null,
+    });
+
+    previousNodeId = edge.from;
+  });
+
+  steps.push({
+    id: "arrive",
+    title: "Arrive",
+    bannerTitle: "Arrive",
+    detail: `You will reach ${destination.name}.`,
+    icon: "arrive",
+    surface: "paved",
+    segmentDistance: 0,
+    distanceText: "Destination",
+    cumulativeEndDistance: cumulativeDistance,
+    turnNodeId: destination.routeNodeId,
+  });
+
+  return steps;
+}
+
 async function buildRoute(fromValue, toValue) {
   const destination = getPlaceById(toValue);
   if (!destination) {
@@ -213,41 +370,8 @@ async function buildRoute(fromValue, toValue) {
   const locationIdsOnRoute = ROUTING_LOCATIONS
     .filter((place) => route.nodePath.includes(place.routeNodeId))
     .map((place) => place.id);
-
-  const steps = [];
-  let stepCounter = 1;
-  let cumulativeDistance = origin.leadDistance;
-
-  if (origin.live) {
-    steps.push({
-      id: "live-start",
-      title: "Join the campus path",
-      detail: `Walk to ${ROUTING_NODES[route.nodePath[0]].name} to join the main campus path.`,
-      cumulativeEndDistance: cumulativeDistance,
-    });
-  }
-
-  route.edgePath.forEach((edge) => {
-    cumulativeDistance += edge.distance;
-    steps.push({
-      id: `${edge.from}-${edge.to}`,
-      title: `Step ${stepCounter}`,
-      detail: edge.instruction,
-      meta: `${formatDistance(edge.distance)} from here`,
-      fromNodeId: edge.from,
-      toNodeId: edge.to,
-      edgeDistance: edge.distance,
-      cumulativeEndDistance: cumulativeDistance,
-    });
-    stepCounter += 1;
-  });
-
-  steps.push({
-    id: "arrive",
-    title: "Arrive",
-    detail: `You will reach ${destination.name}.`,
-    cumulativeEndDistance: totalDistance,
-  });
+  const steps = buildRouteSteps(origin, route, destination);
+  const blockedCount = Array.from(blockedEdgeIds).length;
 
   return {
     origin,
@@ -257,9 +381,10 @@ async function buildRoute(fromValue, toValue) {
     coordinates,
     steps,
     locationIds: [...new Set(locationIdsOnRoute.concat([destination.id]))],
-    notice: "",
+    notice: blockedCount ? `${blockedCount} blocked path${blockedCount > 1 ? "s are" : " is"} being avoided.` : "",
     totalDistanceMeters: totalDistance,
     nodePath: route.nodePath,
+    edgePath: route.edgePath,
   };
 }
 
@@ -296,7 +421,6 @@ function getRouteProgress(route, latlng) {
 
   let nearest = {
     distance: Number.POSITIVE_INFINITY,
-    segmentIndex: 0,
     ratio: 0,
     distanceAlong: 0,
   };
@@ -312,7 +436,6 @@ function getRouteProgress(route, latlng) {
     if (projection.distance < nearest.distance) {
       nearest = {
         distance: projection.distance,
-        segmentIndex: index,
         ratio: projection.ratio,
         distanceAlong: traveledSoFar + (segmentLength * projection.ratio),
       };
@@ -326,18 +449,26 @@ function getRouteProgress(route, latlng) {
     lng: route.destination.lng,
   };
 
+  let currentStepIndex = route.steps.findIndex((step) => nearest.distanceAlong <= (step.cumulativeEndDistance || 0));
+  if (currentStepIndex === -1) {
+    currentStepIndex = route.steps.length - 1;
+  }
+
   return {
     offRouteDistance: nearest.distance,
     distanceAlong: nearest.distanceAlong,
     distanceToDestination: measureMeters(latlng, destinationPoint),
-    currentStepIndex: route.steps.findIndex((step) => nearest.distanceAlong <= (step.cumulativeEndDistance || 0)),
+    currentStepIndex,
   };
 }
 
 window.RoutingAPI = {
   getPlaceById,
+  getEdgeMetadataList,
+  setEdgeBlocked,
   buildRoute,
   measureMeters,
   getRouteProgress,
   setCachedUserLocation,
+  getBearing,
 };
